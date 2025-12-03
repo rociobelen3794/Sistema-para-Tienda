@@ -1,0 +1,7 @@
+INDEX VERSION 1.4+C:\Users\Bugge\OneDrive\Desktop\TP-JAVA2025\.metadata\.plugins\org.eclipse.wst.jsdt.core\indexes
+3695565875.index
+2187449789.index
+3246213030.index
+585899057.index
+4091325046.index
+272248410.index

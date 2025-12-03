@@ -1,0 +1,101 @@
+package controladores;
+
+import java.io.IOException;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import data.RepositorioDatos;
+import modelos.Producto;
+import modelos.Usuario;
+
+@WebServlet("/admin")
+public class AdminServlet extends HttpServlet {
+    private static final long serialVersionUID = 1L;
+    private RepositorioDatos repo = RepositorioDatos.getInstance();
+
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Usuario user = (Usuario) request.getSession().getAttribute("userLogueado");
+        if (user == null || !user.esEmpleado()) {
+            response.sendRedirect("login"); 
+            return;
+        }
+
+        String accion = request.getParameter("action");
+        try {
+            if ("eliminar".equals(accion)) {
+                String idStr = request.getParameter("id");
+                if (idStr != null) repo.eliminarProducto(Integer.parseInt(idStr));
+            } else if ("editar".equals(accion)) {
+                String idStr = request.getParameter("id");
+                if (idStr != null) {
+                    Producto p = repo.buscarProducto(Integer.parseInt(idStr));
+                    request.setAttribute("productoEditar", p);
+                }
+            }
+        } catch (Exception e) {
+        }
+
+        request.setAttribute("listaProductos", repo.getProductos());
+        
+        request.setAttribute("historialVentas", repo.getTodasLasVentas());
+        
+        request.getRequestDispatcher("views/panel_admin.jsp").forward(request, response);
+    }
+
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        try {
+            String nombre = request.getParameter("nombre");
+            String desc = request.getParameter("descripcion");
+            String precioStr = request.getParameter("precio");
+            String stockStr = request.getParameter("stock");
+            String categoria = request.getParameter("categoria");
+            String imagen = request.getParameter("imagen");
+            
+            if (nombre == null || nombre.trim().isEmpty() || 
+                precioStr == null || precioStr.trim().isEmpty() || 
+                stockStr == null || stockStr.trim().isEmpty() ||
+                categoria == null || categoria.trim().isEmpty()) {
+                
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Todos los campos obligatorios (Nombre, Precio, Stock, Categoría) deben estar llenos.");
+                return;
+            }
+
+            double precio;
+            int stock;
+            
+            try {
+                precio = Double.parseDouble(precioStr);
+                stock = Integer.parseInt(stockStr);
+            } catch (NumberFormatException e) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Precio y Stock deben ser números válidos.");
+                return;
+            }
+
+            if (precio < 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "El precio no puede ser negativo.");
+                return;
+            }
+            
+            if (stock < 0) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "El stock no puede ser negativo.");
+                return;
+            }
+            
+            String idStr = request.getParameter("id");
+            int id = (idStr == null || idStr.isEmpty()) ? 0 : Integer.parseInt(idStr);
+            
+            if(imagen == null || imagen.isEmpty()) imagen = "https://via.placeholder.com/300";
+            
+            Producto p = new Producto(id, nombre, desc, precio, stock, categoria, imagen);
+            repo.guardarProducto(p);
+
+            response.sendRedirect("admin");
+            
+        } catch (IOException e) {
+        } catch (Exception e) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Error al procesar el producto: " + e.getMessage());
+        }
+    }
+}

@@ -1,0 +1,15 @@
+127.0.0.1 - - [26/Nov/2025:23:17:17 -0300] "GET / HTTP/1.1" 404 688
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:17:17 -0300] "GET /TrabajoFinalJava/tienda HTTP/1.1" 302 -
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:17:17 -0300] "GET /TrabajoFinalJava/login HTTP/1.1" 200 2511
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:17:17 -0300] "GET /favicon.ico HTTP/1.1" 404 699
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:17:20 -0300] "POST /TrabajoFinalJava/login HTTP/1.1" 200 2717
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:17:28 -0300] "POST /TrabajoFinalJava/login HTTP/1.1" 200 2717
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:17:34 -0300] "POST /TrabajoFinalJava/login HTTP/1.1" 200 2717
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:17:41 -0300] "POST /TrabajoFinalJava/login HTTP/1.1" 200 2717
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:31:28 -0300] "GET /TrabajoFinalJava/tienda HTTP/1.1" 302 -
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:31:28 -0300] "GET /TrabajoFinalJava/login HTTP/1.1" 200 2511
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:31:30 -0300] "POST /TrabajoFinalJava/login HTTP/1.1" 200 2717
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:31:42 -0300] "POST /TrabajoFinalJava/login HTTP/1.1" 302 -
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:31:42 -0300] "GET /TrabajoFinalJava/admin HTTP/1.1" 200 24532
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:31:55 -0300] "POST /TrabajoFinalJava/login HTTP/1.1" 302 -
+0:0:0:0:0:0:0:1 - - [26/Nov/2025:23:31:55 -0300] "GET /TrabajoFinalJava/tienda HTTP/1.1" 200 35540

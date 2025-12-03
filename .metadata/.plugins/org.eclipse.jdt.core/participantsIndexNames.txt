@@ -1,0 +1,5 @@
+INDEX VERSION 1.134
+C:\Users\Bugge\OneDrive\Desktop\TP-JAVA2025\.metadata\.plugins\org.eclipse.jst.jsp.core\jspsearch\695351949.index
+\TrabajoFinalJava\src\main\java
+C:\Users\Bugge\OneDrive\Desktop\TP-JAVA2025\.metadata\.plugins\org.eclipse.jst.jsp.core\jspsearch\2722738412.index
+\TrabajoFinalJava\src\main\java

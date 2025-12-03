@@ -1,0 +1,112 @@
+package controladores;
+
+import java.io.IOException;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import data.RepositorioDatos;
+import modelos.Usuario;
+import com.google.gson.Gson; // Asumiendo uso de GSON para JSON
+
+@WebServlet("/perfil")
+public class UsuarioServlet extends HttpServlet {
+    private static final long serialVersionUID = 1L;
+    private RepositorioDatos repo = RepositorioDatos.getInstance();
+
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Usuario user = (Usuario) request.getSession().getAttribute("userLogueado");
+        if(user == null) { 
+            response.sendRedirect("login"); 
+            return;
+        }
+        
+        // NUEVO: Acción para buscar usuario por DNI y devolver JSON (para la vista de transferencia)
+        String action = request.getParameter("action");
+        if ("buscarDNI".equals(action)) {
+            String dni = request.getParameter("dni");
+            Usuario destinatario = repo.buscarUsuarioPorDNI(dni);
+            
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            
+            if (destinatario != null) {
+                String json = new Gson().toJson(destinatario); 
+                response.getWriter().write(json);
+            } else {
+                response.getWriter().write("{}"); // DNI no encontrado
+            }
+            return; 
+        }
+
+        // Refrescar datos del usuario desde el repo por si cambió el saldo
+        Usuario userActualizado = repo.buscarUsuarioPorId(user.getId());
+        request.getSession().setAttribute("userLogueado", userActualizado);
+
+        request.setAttribute("historial", repo.getVentasPorUsuario(user.getId()));
+        request.setAttribute("todosLosUsuarios", repo.getUsuarios()); 
+        
+        request.getRequestDispatcher("views/perfil.jsp").forward(request, response);
+    }
+
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Usuario user = (Usuario) request.getSession().getAttribute("userLogueado");
+        if(user == null) { response.sendRedirect("login"); return; }
+        
+        String accion = request.getParameter("accion");
+        String montoStr = request.getParameter("monto");
+        double monto;
+
+        // VALIDACION 1: Monto obligatorio y formato
+        if (montoStr == null || montoStr.trim().isEmpty()) {
+             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "El monto es un campo obligatorio.");
+             return;
+        }
+        
+        try {
+            monto = Double.parseDouble(montoStr);
+        } catch (NumberFormatException e) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Formato de monto inválido.");
+            return;
+        }
+
+        // VALIDACION 2: Monto positivo
+        if (monto <= 0) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "El monto a transferir o cargar debe ser positivo.");
+            return;
+        }
+
+        try {
+            if ("cargar".equals(accion)) {
+                user.setBilletera(user.getBilletera() + monto);
+                response.sendRedirect("perfil?msg=carga_exito");
+                
+            } else if ("transferir".equals(accion)) {
+                String dniDestino = request.getParameter("dniDestino"); 
+                
+                // VALIDACIÓN 3: DNI no vacío
+                if (dniDestino == null || dniDestino.trim().isEmpty()) {
+                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "El DNI del destinatario es obligatorio.");
+                     return;
+                }
+                
+                // VALIDACIÓN 4: Saldo suficiente (controlador - redundante con repo pero necesario antes del repo.call)
+                if (user.getBilletera() < monto) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Saldo insuficiente para realizar la transferencia.");
+                    return;
+                }
+                
+                // Validación 5 y 6: DNI existe y no es el propio (se realiza dentro del repo.transferirSaldoPorDNI)
+                repo.transferirSaldoPorDNI(user.getId(), dniDestino, monto);
+                
+                response.sendRedirect("perfil?msg=transferencia_exito");
+            }
+        } catch (IOException e) {
+             // Ignorar si sendError ya fue llamado
+        } catch (Exception e) {
+            // Captura de errores del repositorio (DNI no encontrado, Saldo Insuficiente, DNI propio)
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+        }
+    }
+}

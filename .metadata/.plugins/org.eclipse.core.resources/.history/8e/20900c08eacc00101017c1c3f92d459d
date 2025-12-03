@@ -1,0 +1,77 @@
+package controladores;
+
+import java.io.IOException;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import data.RepositorioDatos;
+import modelos.Usuario;
+
+@WebServlet("/perfil")
+public class UsuarioServlet extends HttpServlet {
+    private static final long serialVersionUID = 1L;
+    private RepositorioDatos repo = RepositorioDatos.getInstance();
+
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Usuario user = (Usuario) request.getSession().getAttribute("userLogueado");
+        if(user == null) { 
+            response.sendRedirect("login"); 
+            return;
+        }
+        // Refrescar datos del usuario desde el repo por si cambió el saldo
+        Usuario userActualizado = repo.buscarUsuarioPorId(user.getId());
+        request.getSession().setAttribute("userLogueado", userActualizado);
+
+        request.setAttribute("historial", repo.getVentasPorUsuario(user.getId()));
+        request.setAttribute("todosLosUsuarios", repo.getUsuarios()); 
+        
+        request.getRequestDispatcher("views/perfil.jsp").forward(request, response);
+    }
+
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Usuario user = (Usuario) request.getSession().getAttribute("userLogueado");
+        if(user == null) { response.sendRedirect("login"); return; }
+        
+        String accion = request.getParameter("accion");
+        String montoStr = request.getParameter("monto");
+        double monto = 0;
+
+        // VALIDACION 1: Es numero?
+        try {
+            monto = Double.parseDouble(montoStr);
+        } catch (Exception e) {
+            response.sendRedirect("perfil?error=formato_invalido");
+            return;
+        }
+
+        // VALIDACION 2: Es positivo?
+        if (monto <= 0) {
+            response.sendRedirect("perfil?error=monto_negativo");
+            return;
+        }
+
+        try {
+            if ("cargar".equals(accion)) {
+                user.setBilletera(user.getBilletera() + monto);
+                response.sendRedirect("perfil?msg=carga_exito");
+                
+            } else if ("transferir".equals(accion)) {
+                String idDestinoStr = request.getParameter("idDestino");
+                
+                if (user.getBilletera() < monto) {
+                    response.sendRedirect("perfil?error=saldo_insuficiente");
+                    return;
+                }
+
+                int idDestino = Integer.parseInt(idDestinoStr);
+                repo.transferirSaldo(user.getId(), idDestino, monto);
+                response.sendRedirect("perfil?msg=transferencia_exito");
+            }
+        } catch (Exception e) {
+            // Manejo de error genérico amigable
+            response.sendRedirect("perfil?error=error_general");
+        }
+    }
+}

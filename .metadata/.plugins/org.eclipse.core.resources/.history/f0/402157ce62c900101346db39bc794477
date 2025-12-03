@@ -1,0 +1,116 @@
+package controladores;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+
+import data.RepositorioDatos;
+import modelos.ItemCarrito;
+import modelos.Producto;
+import modelos.Usuario;
+
+
+@WebServlet("/tienda")
+public class TiendaServlet extends HttpServlet {
+	private static final long serialVersionUID = 1L;
+    private RepositorioDatos repo = RepositorioDatos.getInstance();
+
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        HttpSession session = request.getSession();
+        Usuario user = (Usuario) session.getAttribute("userLogueado");
+        if (user == null) { response.sendRedirect("login"); return; }
+
+        String accion = request.getParameter("action");
+        
+        if ("carrito".equals(accion)) {
+            request.getRequestDispatcher("views/carrito.jsp").forward(request, response);
+            return;
+        } 
+        
+        if ("agregar".equals(accion)) {
+            agregarAlCarrito(request);
+            response.sendRedirect("tienda?action=carrito");
+            return;
+        }
+
+        if ("checkout".equals(accion)) {
+            procesarCompra(request, response, user);
+            return;
+        }
+        
+        if ("vaciar".equals(accion)) {
+             session.setAttribute("carrito", new ArrayList<ItemCarrito>());
+             response.sendRedirect("tienda?action=carrito");
+             return;
+        }
+
+        request.setAttribute("productos", repo.getProductos());
+        request.getRequestDispatcher("views/catalogo.jsp").forward(request, response);
+    }
+
+    private void agregarAlCarrito(HttpServletRequest request) {
+        int id = Integer.parseInt(request.getParameter("id"));
+        int cantidad = 1; 
+        
+        HttpSession session = request.getSession();
+        List<ItemCarrito> carrito = (List<ItemCarrito>) session.getAttribute("carrito");
+        if (carrito == null) carrito = new ArrayList<>();
+
+        Producto p = repo.buscarProducto(id);
+        if (p != null && p.getStock() >= cantidad) {
+
+            boolean existe = false;
+            for(ItemCarrito item : carrito) {
+                if(item.getProducto().getId() == id) {
+                    item.setCantidad(item.getCantidad() + 1);
+                    existe = true;
+                    break;
+                }
+            }
+            if(!existe) carrito.add(new ItemCarrito(p, cantidad));
+        }
+        session.setAttribute("carrito", carrito);
+    }
+
+    private void procesarCompra(HttpServletRequest req, HttpServletResponse resp, Usuario user) throws IOException {
+        HttpSession session = req.getSession();
+        List<ItemCarrito> carrito = (List<ItemCarrito>) session.getAttribute("carrito");
+        
+        if (carrito == null || carrito.isEmpty()) {
+            resp.sendRedirect("tienda");
+            return;
+        }
+
+        double total = carrito.stream().mapToDouble(ItemCarrito::getSubtotal).sum();
+
+        if (user.getBilletera() >= total) {
+
+            StringBuilder detalle = new StringBuilder();
+            for (ItemCarrito item : carrito) {
+                Producto pReal = repo.buscarProducto(item.getProducto().getId());
+                if(pReal.getStock() < item.getCantidad()) {
+
+                    resp.sendRedirect("tienda?error=stock"); 
+                    return;
+                }
+                pReal.setStock(pReal.getStock() - item.getCantidad());
+                detalle.append(item.getProducto().getNombre()).append(" x").append(item.getCantidad()).append(", ");
+            }
+            
+            repo.registrarVenta(user, detalle.toString(), total);
+            
+            session.setAttribute("carrito", new ArrayList<ItemCarrito>());
+            resp.sendRedirect("perfil?msg=compra_ok");
+        } else {
+            resp.sendRedirect("tienda?action=carrito&error=saldo");
+        }
+    }
+
+
+}

@@ -1,0 +1,155 @@
+package data;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import modelos.Producto;
+import modelos.Usuario;
+import modelos.Venta;
+
+public class RepositorioDatos {
+
+    private static RepositorioDatos instance;
+    
+    private List<Usuario> usuarios;
+    private List<Producto> productos;
+    private List<Venta> ventas; 
+    private int idProdCounter = 1;
+    private int idVentaCounter = 1;
+
+    private RepositorioDatos() {
+        usuarios = new ArrayList<>();
+        productos = new ArrayList<>();
+        ventas = new ArrayList<>();
+        mockData();
+    }
+
+    public static synchronized RepositorioDatos getInstance() {
+        if (instance == null) {
+            instance = new RepositorioDatos();
+        }
+        return instance;
+    }
+
+    // --- USUARIOS ---
+    public Usuario buscarUsuario(String username, String password) {
+        return usuarios.stream()
+                .filter(u -> u.getUsername().equals(username) && u.getPassword().equals(password))
+                .findFirst().orElse(null);
+    }
+    
+    public Usuario buscarUsuarioPorId(int id) {
+        return usuarios.stream().filter(u -> u.getId() == id).findFirst().orElse(null);
+    }
+    
+    public List<Usuario> getUsuarios() { return usuarios; }
+
+    public void transferirSaldo(int idOrigen, int idDestino, double monto) throws Exception {
+        Usuario origen = buscarUsuarioPorId(idOrigen);
+        Usuario destino = buscarUsuarioPorId(idDestino);
+        
+        if(origen == null || destino == null) throw new Exception("Usuario no encontrado");
+        if(origen.getBilletera() < monto) throw new Exception("Saldo insuficiente");
+        
+        origen.setBilletera(origen.getBilletera() - monto);
+        destino.setBilletera(destino.getBilletera() + monto);
+    }
+
+    // --- PRODUCTOS ---
+    public List<Producto> getProductos() { return productos; }
+    
+    // Filtro por categoría
+    public List<Producto> getProductosPorCategoria(String categoria) {
+        if(categoria == null || categoria.equals("Todas")) return productos;
+        return productos.stream()
+                .filter(p -> p.getCategoria().equalsIgnoreCase(categoria))
+                .collect(Collectors.toList());
+    }
+    
+    public Producto buscarProducto(int id) {
+        return productos.stream().filter(p -> p.getId() == id).findFirst().orElse(null);
+    }
+
+    public void guardarProducto(Producto p) {
+        if(p.getId() == 0) {
+            p.setId(idProdCounter++);
+            productos.add(p);
+        } else {
+            Producto existente = buscarProducto(p.getId());
+            if(existente != null) {
+                existente.setNombre(p.getNombre());
+                existente.setDescripcion(p.getDescripcion());
+                existente.setPrecio(p.getPrecio());
+                existente.setStock(p.getStock());
+                existente.setCategoria(p.getCategoria());
+                existente.setImagen(p.getImagen());
+            }
+        }
+    }
+
+    public void eliminarProducto(int id) {
+        productos.removeIf(p -> p.getId() == id);
+    }
+
+    // --- VENTAS ---
+    // Modificado para retornar el ID de la venta creada
+    public int registrarVenta(Usuario usuario, String detalle, double total) {
+        int idNuevaVenta = idVentaCounter++;
+        Venta nueva = new Venta(idNuevaVenta, usuario.getId(), detalle, total, LocalDateTime.now());
+        ventas.add(nueva);
+        usuario.setBilletera(usuario.getBilletera() - total);
+        return idNuevaVenta;
+    }
+
+    public List<Venta> getVentasPorUsuario(int usuarioId) {
+        return ventas.stream().filter(v -> v.getUsuarioId() == usuarioId).collect(Collectors.toList());
+    }
+    
+    // Método para la factura (CORRECTO)
+    public Venta buscarVenta(int idVenta) {
+        return ventas.stream().filter(v -> v.getId() == idVenta).findFirst().orElse(null);
+    }
+
+    // --- DATOS DE PRUEBA ---
+    private void mockData() {
+        usuarios.add(new Usuario(1, "admin", "admin", "EMPLEADO", 0));
+        usuarios.add(new Usuario(2, "cliente", "1234", "CLIENTE", 100000)); 
+        usuarios.add(new Usuario(3, "sofia", "1234", "CLIENTE", 5000));
+        usuarios.add(new Usuario(4, "laura", "1234", "CLIENTE", 25000));
+        usuarios.add(new Usuario(5, "pedro", "pass", "CLIENTE", 1500));
+
+        String imgLabios = "https://images-ext-1.discordapp.net/external/C9la8d0qkLyPsLC_XTfOqbgf75fNfcdtnxGaAytJdng/https/m.media-amazon.com/images/I/71ntQy2-mYL._SL1500_.jpg?format=webp&width=856&height=856";
+        String imgOjos = "https://images-ext-1.discordapp.net/external/m5dhGn5m-i66Jm6XuvtVV2qrR3d4O1kwblQX47mCYaU/https/http2.mlstatic.com/D_NQ_NP_2X_906669-MLA79912698414_102024-F.webp?format=webp&width=951&height=856";
+        String imgRostro = "https://images.unsplash.com/photo-1512496015851-a90fb38ba796?auto=format&fit=crop&w=300&q=80";
+        String imgSkin = "https://images-ext-1.discordapp.net/external/oM6zOVsxd988ZDiQQVl8WRBd45rsd2leY-Kv9V2UYGs/%3Fv%3D1698430203/https/wildrisingskincare.com/cdn/shop/articles/multiple-product-flat-lay.jpg?format=webp&width=1284&height=856";
+        
+        // Categoria: Labios
+        productos.add(new Producto(idProdCounter++, "Labial Matte Ruby", "Larga duración color rojo intenso", 15000, 50, "Labios", imgLabios));
+        productos.add(new Producto(idProdCounter++, "Gloss Brillo Divino", "Con ácido hialurónico", 12000, 30, "Labios", imgLabios));
+        productos.add(new Producto(idProdCounter++, "Delineador de Labios", "Tono nude natural", 8000, 40, "Labios", imgLabios));
+        productos.add(new Producto(idProdCounter++, "Bálsamo Hidratante", "Con manteca de karité", 6000, 100, "Labios", imgLabios));
+        productos.add(new Producto(idProdCounter++, "Tintura de Labios", "Efecto natural coreano", 11000, 20, "Labios", imgLabios));
+        
+        // Categoria: Ojos
+        productos.add(new Producto(idProdCounter++, "Paleta Sombras Gold", "12 tonos dorados y tierras", 35000, 15, "Ojos", imgOjos));
+        productos.add(new Producto(idProdCounter++, "Máscara Volumen 4D", "Pestañas postizas effect", 18000, 60, "Ojos", imgOjos));
+        productos.add(new Producto(idProdCounter++, "Delineador Líquido", "Waterproof negro intenso", 10000, 45, "Ojos", imgOjos));
+        productos.add(new Producto(idProdCounter++, "Lápiz de Cejas", "Punta fina con cepillo", 9500, 30, "Ojos", imgOjos));
+        productos.add(new Producto(idProdCounter++, "Glitter en Gel", "Para ojos y rostro", 8500, 25, "Ojos", imgOjos));
+        
+        // Categoria: Rostro
+        productos.add(new Producto(idProdCounter++, "Base Líquida Satin", "Cobertura media acabado natural", 28000, 20, "Rostro", imgRostro));
+        productos.add(new Producto(idProdCounter++, "Corrector Ojeras", "Alta cobertura hidratante", 14000, 35, "Rostro", imgRostro));
+        productos.add(new Producto(idProdCounter++, "Polvo Volátil", "Matifica y fija el maquillaje", 19000, 25, "Rostro", imgRostro));
+        productos.add(new Producto(idProdCounter++, "Rubor en Barra", "Tono durazno glow", 16500, 18, "Rostro", imgRostro));
+        productos.add(new Producto(idProdCounter++, "Iluminador Líquido", "Brillo champagne", 17000, 22, "Rostro", imgRostro));
+        
+        // Categoria: Skincare
+        productos.add(new Producto(idProdCounter++, "Serum Vitamina C", "Ilumina y reduce manchas", 32000, 15, "Skincare", imgSkin));
+        productos.add(new Producto(idProdCounter++, "Crema Hidratante", "Para todo tipo de piel", 22000, 30, "Skincare", imgSkin));
+        productos.add(new Producto(idProdCounter++, "Agua Micelar", "Desmaquillante suave", 10500, 50, "Skincare", imgSkin));
+        productos.add(new Producto(idProdCounter++, "Mascarilla Arcilla", "Detox para poros", 13000, 20, "Skincare", imgSkin));
+        productos.add(new Producto(idProdCounter++, "Protector Solar 50+", "Toque seco invisible", 25000, 40, "Skincare", imgSkin));
+    }
+}

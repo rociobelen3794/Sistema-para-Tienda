@@ -1,0 +1,78 @@
+package controladores;
+
+import java.io.IOException;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import data.RepositorioDatos;
+import modelos.Usuario;
+
+@WebServlet("/login")
+public class LoginServlet extends HttpServlet {
+	private static final long serialVersionUID = 1L;
+    private RepositorioDatos repo = RepositorioDatos.getInstance();
+
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+
+        if (request.getParameter("logout") != null) {
+            request.getSession().invalidate();
+        }
+        
+        // NUEVO: Permite alternar la vista en login.jsp (login o registro)
+        if ("registro".equals(request.getParameter("action"))) {
+            request.setAttribute("isRegistro", true);
+        }
+        
+        request.getRequestDispatcher("login.jsp").forward(request, response);
+    }
+
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        String action = request.getParameter("action");
+        
+        if ("registro".equals(action)) {
+            // Lógica de registro
+            String dni = request.getParameter("dni");
+            String u = request.getParameter("user");
+            String p = request.getParameter("pass");
+            
+            // VALIDACIÓN: Campos obligatorios y vacío
+            if (dni == null || dni.trim().isEmpty() || u == null || u.trim().isEmpty() || p == null || p.trim().isEmpty()) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Todos los campos (DNI, Usuario, Contraseña) son obligatorios.");
+                return;
+            }
+            
+            // Lógica de creación en el repositorio
+            Usuario nuevoUsuario = repo.crearUsuario(dni, u, p);
+            
+            if (nuevoUsuario != null) {
+                response.sendRedirect("login?msg=registro_exito");
+            } else {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "El DNI o el nombre de usuario ya se encuentran registrados.");
+            }
+            
+        } else {
+            // Lógica de login
+            String u = request.getParameter("user");
+            String p = request.getParameter("pass");
+
+            Usuario usuario = repo.buscarUsuario(u, p);
+
+            if (usuario != null) {
+                HttpSession session = request.getSession();
+                session.setAttribute("userLogueado", usuario);
+                
+                if (usuario.esEmpleado()) {
+                    response.sendRedirect("admin");
+                } else {
+                    response.sendRedirect("tienda");
+                }
+            } else {
+                request.setAttribute("error", "Credenciales inválidas");
+                request.getRequestDispatcher("login.jsp").forward(request, response);
+            }
+        }
+    }
+}

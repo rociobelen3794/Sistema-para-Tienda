@@ -1,0 +1,76 @@
+package controladores;
+
+import java.io.IOException;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import data.RepositorioDatos;
+import modelos.Usuario;
+
+
+@WebServlet("/perfil")
+public class UsuarioServlet extends HttpServlet {
+	private static final long serialVersionUID = 1L;
+    private RepositorioDatos repo = RepositorioDatos.getInstance();
+
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Usuario user = (Usuario) request.getSession().getAttribute("userLogueado");
+        if(user == null) { 
+            response.sendRedirect("login"); 
+            return; 
+        }
+
+        request.setAttribute("historial", repo.getVentasPorUsuario(user.getId()));
+        request.setAttribute("todosLosUsuarios", repo.getUsuarios()); 
+        
+        request.getRequestDispatcher("views/perfil.jsp").forward(request, response);
+    }
+
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Usuario user = (Usuario) request.getSession().getAttribute("userLogueado");
+        if(user == null) { response.sendError(HttpServletResponse.SC_UNAUTHORIZED); return; }
+        
+        String accion = request.getParameter("accion");
+        String montoStr = request.getParameter("monto");
+
+        if (montoStr == null || !montoStr.matches("[0-9]+(\\.[0-9]+)?")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "El monto debe ser un número positivo válido.");
+            return;
+        }
+
+        double monto = Double.parseDouble(montoStr);
+        if (monto <= 0) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "El monto debe ser mayor a cero.");
+            return;
+        }
+
+        try {
+            if ("cargar".equals(accion)) {
+                user.setBilletera(user.getBilletera() + monto);
+                
+            } else if ("transferir".equals(accion)) {
+                String idDestinoStr = request.getParameter("idDestino");
+                if(idDestinoStr == null) {
+                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Usuario destino requerido.");
+                     return;
+                }
+                
+                if (user.getBilletera() < monto) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Saldo insuficiente para la transferencia.");
+                    return;
+                }
+
+                int idDestino = Integer.parseInt(idDestinoStr);
+                repo.transferirSaldo(user.getId(), idDestino, monto);
+            }
+        } catch (Exception e) {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
+            return;
+        }
+        
+        response.sendRedirect("perfil");
+    }
+
+}

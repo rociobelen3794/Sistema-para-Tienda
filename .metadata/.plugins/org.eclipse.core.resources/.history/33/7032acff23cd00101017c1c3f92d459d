@@ -1,0 +1,159 @@
+package controladores;
+
+import java.io.IOException;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+
+import data.RepositorioDatos;
+import modelos.Usuario;
+
+@WebServlet("/perfil")
+public class UsuarioServlet extends HttpServlet {
+    private static final long serialVersionUID = 1L;
+    private RepositorioDatos repo = RepositorioDatos.getInstance();
+    
+    // El doGet está correcto para el requerimiento AJAX, se mantiene.
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        HttpSession session = request.getSession();
+        Usuario user = (Usuario) session.getAttribute("userLogueado");
+
+        if(user == null) { 
+            response.sendRedirect("login"); 
+            return;
+        }
+        
+        String action = request.getParameter("action");
+        
+        // 1. Lógica AJAX para buscar usuario por DNI (GENERACIÓN MANUAL DE JSON)
+        if ("buscarDNI".equals(action)) {
+            String dniParam = request.getParameter("dni");
+            
+            // Aseguramos que el DNI se limpie de espacios y sea nulo si está vacío
+            String dni = (dniParam != null) ? dniParam.trim() : null; 
+            
+            Usuario destino = repo.buscarUsuarioPorDNI(dni);
+            
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            
+            String jsonResponse;
+            
+            // Verificación de seguridad: no debe ser el propio usuario
+            if (destino != null && destino.getId() != user.getId()) {
+                // Generación manual de JSON (Solo devuelve username)
+                jsonResponse = String.format("{\"username\": \"%s\"}", 
+                                            destino.getUsername());
+            } else {
+                // DNI no encontrado, vacío, o es el propio usuario
+                
+                String errorMsg = "Usuario inexistente o datos incorrectos.";
+                if (destino != null && destino.getId() == user.getId()) {
+                    errorMsg = "No puedes transferirte a tu propia cuenta.";
+                }
+                
+                // 🔧 AGREGAMOS EL MENSAJE DE ERROR Y EL DNI RECIBIDO EN EL JSON
+                jsonResponse = String.format("{\"error\": true, \"message\": \"%s\", \"dni_recibido\": \"%s\"}", 
+                                             errorMsg, 
+                                             dni != null ? dni : "VACIO");
+            }
+            response.getWriter().write(jsonResponse);
+            return; 
+        }
+
+        // 2. Lógica para cargar la vista del perfil (el resto del doGet se mantiene)
+        Usuario userActualizado = repo.buscarUsuarioPorId(user.getId());
+        session.setAttribute("userLogueado", userActualizado);
+
+        request.setAttribute("historial", repo.getVentasPorUsuario(user.getId()));
+        
+        request.getRequestDispatcher("views/perfil.jsp").forward(request, response);
+    }
+
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        Usuario user = (Usuario) request.getSession().getAttribute("userLogueado");
+        if(user == null) { 
+            response.sendRedirect("login"); 
+            return; 
+        }
+        
+        String accion = request.getParameter("accion");
+        String montoStr = request.getParameter("monto");
+        double monto;
+
+        // VALIDACION 1: Monto obligatorio y formato
+        if (montoStr == null || montoStr.trim().isEmpty()) {
+             // [CAMBIO] Enviar error por redirección
+             response.sendRedirect("perfil?error=monto_obligatorio");
+             return;
+        }
+        
+        try {
+            // Reemplaza coma por punto para asegurar la correcta lectura de decimales
+            monto = Double.parseDouble(montoStr.replace(",", "."));
+        } catch (NumberFormatException e) {
+            // [CAMBIO] Enviar error por redirección
+            response.sendRedirect("perfil?error=formato_invalido");
+            return;
+        }
+
+        // VALIDACION 2: Monto positivo
+        if (monto <= 0) {
+            // [CAMBIO] Enviar error por redirección
+            response.sendRedirect("perfil?error=monto_no_positivo");
+            return;
+        }
+
+        try {
+            if ("cargar".equals(accion)) {
+                // Lógica de Cargar Saldo
+                user.setBilletera(user.getBilletera() + monto);
+                
+                response.sendRedirect("perfil?msg=carga_exito");
+                
+            } else if ("transferir".equals(accion)) {
+                // Lógica de Transferencia por DNI
+                String dniDestino = request.getParameter("dniDestino"); 
+                
+                // VALIDACIÓN 3: DNI no vacío
+                if (dniDestino == null || dniDestino.trim().isEmpty()) {
+                     // [CAMBIO] Enviar error por redirección
+                     response.sendRedirect("perfil?error=dni_obligatorio");
+                     return;
+                }
+                
+                // El RepositorioDatos maneja las validaciones de saldo, existencia y DNI propio.
+                repo.transferirSaldoPorDNI(user.getId(), dniDestino, monto);
+                
+                // Actualizar el objeto de sesión con el nuevo saldo tras la transferencia
+                request.getSession().setAttribute("userLogueado", repo.buscarUsuarioPorId(user.getId()));
+                
+                response.sendRedirect("perfil?msg=transferencia_exito");
+            } else {
+                // [CAMBIO] Enviar error por redirección
+                response.sendRedirect("perfil?error=accion_no_reconocida");
+            }
+        } catch (Exception e) {
+            // [CAMBIO] Capturar errores de negocio de RepositorioDatos y traducirlos a un parámetro de URL
+            String mensaje = e.getMessage();
+            String errorParam = "error_general";
+            
+            if (mensaje.contains("no encontrado")) {
+                // Mapea el error de DNI no encontrado
+                errorParam = "dni_inexistente";
+            } else if (mensaje.contains("propio DNI")) {
+                // Mapea el error de transferirse a sí mismo
+                errorParam = "transferencia_propia";
+            } else if (mensaje.contains("Saldo insuficiente")) {
+                // Mapea el error de saldo
+                errorParam = "saldo_insuficiente";
+            }
+            
+            // Redirige al perfil con el código de error mapeado
+            response.sendRedirect("perfil?error=" + errorParam);
+        }
+    }
+}
